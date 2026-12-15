@@ -1,17 +1,16 @@
 #!/bin/bash
-# Install gh extensions at pinned release tags. They run as you with your gh
-# token, so they never follow "latest". Re-runs when this list changes; an
-# extension at a different version (or unpinned) is reinstalled at its pin.
-# To upgrade: bump the tag here after reading the release.
+# Install gh extensions, unpinned, so `gh extension upgrade --all` keeps them
+# current. Re-runs when this list changes; an extension installed with --pin
+# is reinstalled at its latest release so it stops being skipped by upgrades.
 set -eufo pipefail
 
 # Scripts inherit the caller's PATH; a fresh zsh has no brew in it yet.
 [[ -x /opt/homebrew/bin/brew ]] && eval "$(/opt/homebrew/bin/brew shellenv)"
 
 EXTENSIONS=(
-  dlvhdr/gh-dash@v4.19.1
-  dlvhdr/gh-enhance@v0.8.1
-  github/gh-stack@v0.2.1
+  dlvhdr/gh-dash
+  dlvhdr/gh-enhance
+  github/gh-stack
 )
 
 if ! command -v gh >/dev/null 2>&1; then
@@ -27,20 +26,16 @@ fi
 # Columns: name, owner/repo, version
 installed=$(gh extension list)
 
-for ext in "${EXTENSIONS[@]}"; do
-  repo=${ext%@*}
-  tag=${ext#*@}
+for repo in "${EXTENSIONS[@]}"; do
   have=$(awk -F'\t' -v r="$repo" '$2 == r { print $3 }' <<<"$installed")
-  # Only a pinned install is skipped by `gh extension upgrade --all`; the
-  # same version installed without --pin would still drift.
   manifest="${XDG_DATA_HOME:-$HOME/.local/share}/gh/extensions/${repo#*/}/manifest.yml"
-  if [[ "$have" == "$tag" ]] && grep -qx 'ispinned: true' "$manifest" 2>/dev/null; then
-    echo "setup-gh-extensions: $repo already pinned at $tag"
+  if [[ -n "$have" ]] && ! grep -qx 'ispinned: true' "$manifest" 2>/dev/null; then
+    echo "setup-gh-extensions: $repo already installed ($have)"
     continue
   fi
   if [[ -n "$have" ]]; then
-    echo "setup-gh-extensions: $repo is at ${have}, reinstalling at $tag"
+    echo "setup-gh-extensions: $repo is pinned at ${have}, reinstalling unpinned"
     gh extension remove "${repo#*/}"
   fi
-  gh extension install "$repo" --pin "$tag"
+  gh extension install "$repo"
 done
